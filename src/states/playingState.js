@@ -195,6 +195,23 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         pulseFlash = Math.max(pulseFlash, 0.35);
       }
 
+      // Phase 7: evaluate bridge alignment detection & safe crossing conditions
+      for (const bridge of bridges) {
+        const { status, awarded } = bridge.evaluateCrossing(player);
+        if (awarded) {
+          score += 150;
+          streak += 1;
+          pulseFlash = 1;
+          feedbackText = 'SAFE CROSSING +150';
+          feedbackColor = COLORS.good;
+          feedbackAlpha = 1;
+        } else if (status === 'unsafe' && !player.grounded) {
+          feedbackText = 'BRIDGE UNALIGNED!';
+          feedbackColor = COLORS.danger;
+          feedbackAlpha = 0.95;
+        }
+      }
+
       if (fellIntoCrevasse) {
         streak = 0;
         lives = Math.max(0, lives - 1);

@@ -29,6 +29,40 @@ export class CrevasseBridge {
     this.limitFlash = 0;
     this.limitSide = 0; // -1 left limit, +1 right limit
     this.alignPulse = 0;
+    this.crossingFlash = 0;
+    this.crossingAwarded = false;
+    this.lastCrossingStatus = 'none';
+  }
+
+  isSafeToCross() {
+    return this.aligned;
+  }
+
+  isPlayerOverBridge(player) {
+    const playerLeft = player.x + 4;
+    const playerRight = player.x + player.width - 4;
+    return playerRight > this.x && playerLeft < this.x + this.width;
+  }
+
+  getCrossingStatus(player) {
+    if (!this.isPlayerOverBridge(player)) return 'none';
+    return this.isSafeToCross() ? 'safe' : 'unsafe';
+  }
+
+  evaluateCrossing(player) {
+    const status = this.getCrossingStatus(player);
+    let awarded = false;
+
+    if (status === 'safe' && player.grounded && !this.crossingAwarded) {
+      this.crossingAwarded = true;
+      this.crossingFlash = 1;
+      awarded = true;
+    } else if (status === 'unsafe') {
+      this.crossingFlash = Math.max(this.crossingFlash, 0.75);
+    }
+
+    this.lastCrossingStatus = status;
+    return { status, awarded };
   }
 
   getRailBounds() {
@@ -118,6 +152,7 @@ export class CrevasseBridge {
 
     this.limitFlash = Math.max(0, this.limitFlash - dt * 3.2);
     this.alignPulse = Math.max(0, this.alignPulse - dt * 2.6);
+    this.crossingFlash = Math.max(0, this.crossingFlash - dt * 2.4);
   }
 
   render(ctx) {
@@ -162,6 +197,29 @@ export class CrevasseBridge {
     ctx.beginPath();
     ctx.roundRect(centerX - zoneWidth * 0.5, this.y - 6, zoneWidth, 5, 3);
     ctx.fill();
+
+    // Subtle bridge safety status label
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = this.aligned
+      ? COLORS.good
+      : this.lastCrossingStatus === 'unsafe'
+        ? COLORS.danger
+        : 'rgba(186, 240, 255, 0.72)';
+    ctx.fillText(this.aligned ? 'SAFE' : 'UNALIGNED', centerX, this.y - 10);
+
+    // Safe / unsafe crossing flash glow
+    if (this.crossingFlash > 0) {
+      ctx.save();
+      ctx.strokeStyle = this.aligned ? COLORS.good : COLORS.danger;
+      ctx.globalAlpha = this.crossingFlash * 0.85;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(this.x - 2, this.y - 2, this.width + 4, this.height + 4, 8);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Sliding pendulum weight track
     ctx.strokeStyle = this.isDragging ? 'rgba(224, 247, 255, 0.65)' : 'rgba(186, 240, 255, 0.32)';
