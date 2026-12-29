@@ -22,11 +22,16 @@ function saveBestScore(value) {
 export function createGameOverState({ canvas, environment, overlay, stateManager, input }) {
   let unsubscribeInput = null;
 
-  function renderOverlay(score, bestScore) {
+  function renderOverlay(score, bestScore, victory = false) {
+    const title = victory ? 'Summit Reached!' : 'Run Complete';
+    const subtitle = victory
+      ? 'You conquered all 3 glacial levels. Ready for another run?'
+      : 'The glacier fell silent. Want to try again?';
+
     overlay.innerHTML = `
       <section class="overlay-card" aria-label="Game Over">
-        <h2 class="overlay-title">Run Complete</h2>
-        <p class="overlay-subtitle">The glacier fell silent. Want to try again?</p>
+        <h2 class="overlay-title">${title}</h2>
+        <p class="overlay-subtitle">${subtitle}</p>
         <div class="overlay-stats">
           <div class="stat-box">
             <div class="stat-label">Score</div>
@@ -61,7 +66,7 @@ export function createGameOverState({ canvas, environment, overlay, stateManager
         saveBestScore(bestScore);
       }
 
-      renderOverlay(score, bestScore);
+      renderOverlay(score, bestScore, Boolean(params.victory));
       unsubscribeInput = input.subscribe((payload) => {
         if (payload.type === 'key' && (payload.code === 'Space' || payload.code === 'Enter')) {
           stateManager.change(GAME_STATES.PLAYING);

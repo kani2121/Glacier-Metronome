@@ -74,6 +74,11 @@ export class AlpineEnvironment {
     return this.crevasses;
   }
 
+  setPlatforms(platforms) {
+    this.platforms = platforms.map((p) => ({ ...p }));
+    this.crevasses = this.computeCrevasses(this.platforms);
+  }
+
   update(dt, scrollSpeed = 0) {
     this.time += dt;
     this.cameraOffset += scrollSpeed * dt;

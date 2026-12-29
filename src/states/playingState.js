@@ -2,6 +2,7 @@ import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH 
 import { Metronome } from '../core/metronome.js';
 import { Player } from '../entities/player.js';
 import { createBridgesFromEnvironment } from '../world/crevasseBridge.js';
+import { LEVELS, getLevel } from '../world/levels.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
 import {
   drawCenteredText,
@@ -15,7 +16,9 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let score = 0;
   let streak = 0;
   let lives = METRONOME_DEFAULTS.maxLives;
-  let bpm = METRONOME_DEFAULTS.bpm;
+  let levelNumber = 1;
+  let currentLevel = getLevel(levelNumber);
+  let bpm = currentLevel.bpm;
   const metronome = new Metronome(bpm);
   let pulseFlash = 0;
   let feedbackText = 'Space / Click to jump · A/D or Arrows to move';
@@ -26,12 +29,31 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let hudStreakEl = null;
   let hudLivesEl = null;
   let hudStateEl = null;
+  let hudLevelEl = null;
 
-  const platforms = environment.getPlatforms();
-  const bridges = createBridgesFromEnvironment(environment);
-  const startPlatform = platforms[0];
-  const player = new Player(startPlatform.x + 80, startPlatform.y - 46);
+  let platforms = [];
+  let bridges = [];
+  let startPlatform = null;
+  let goalPlatform = null;
+  let player = new Player(80, 480);
   let draggedBridge = null;
+
+  function loadLevel(nextLevelNumber, playerX = null, playerY = null) {
+    levelNumber = nextLevelNumber;
+    currentLevel = getLevel(levelNumber);
+    bpm = currentLevel.bpm;
+    metronome.setBpm(bpm);
+    environment.setPlatforms(currentLevel.platforms);
+    platforms = environment.getPlatforms();
+    bridges = createBridgesFromEnvironment(environment);
+    startPlatform = platforms[0];
+    goalPlatform = platforms[platforms.length - 1];
+    player.reset(
+      playerX ?? startPlatform.x + 56,
+      playerY ?? startPlatform.y - player.height
+    );
+    draggedBridge = null;
+  }
 
   function onPointerMove(event) {
     if (!draggedBridge) return;
@@ -49,6 +71,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     overlay.innerHTML = `
       <div class="hud-bar" aria-label="Game HUD">
         <div class="hud-group">
+          <div class="hud-pill">Level: <span id="hud-level">${levelNumber}/${LEVELS.length}</span></div>
           <div class="hud-pill">Score: <span id="hud-score">${score}</span></div>
           <div class="hud-pill">Streak: <span id="hud-streak">${streak}</span></div>
           <div class="hud-pill">Lives: <span id="hud-lives">${lives}</span></div>
@@ -60,6 +83,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       </div>
     `;
 
+    hudLevelEl = overlay.querySelector('#hud-level');
     hudScoreEl = overlay.querySelector('#hud-score');
     hudStreakEl = overlay.querySelector('#hud-streak');
     hudLivesEl = overlay.querySelector('#hud-lives');
@@ -69,6 +93,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     if (pauseBtn) {
       pauseBtn.addEventListener('click', () => {
         stateManager.change(GAME_STATES.PAUSED, {
+          level: levelNumber,
           score,
           streak,
           lives,
@@ -81,6 +106,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   }
 
   function syncHud() {
+    if (hudLevelEl) hudLevelEl.textContent = `${levelNumber}/${LEVELS.length}`;
     if (hudScoreEl) hudScoreEl.textContent = String(score);
     if (hudStreakEl) hudStreakEl.textContent = String(streak);
     if (hudLivesEl) hudLivesEl.textContent = String(lives);
@@ -116,17 +142,12 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       score = params.score ?? 0;
       streak = params.streak ?? 0;
       lives = params.lives ?? METRONOME_DEFAULTS.maxLives;
-      bpm = params.bpm ?? METRONOME_DEFAULTS.bpm;
+      loadLevel(params.level ?? 1, params.playerX ?? null, params.playerY ?? null);
       metronome.reset(bpm);
       pulseFlash = 0;
-      feedbackText = 'Space / Click to jump · A/D or Arrows to move';
-      feedbackColor = COLORS.frostMuted;
-      feedbackAlpha = 0.85;
-
-      player.reset(
-        params.playerX ?? startPlatform.x + 80,
-        params.playerY ?? startPlatform.y - player.height
-      );
+      feedbackText = `Level ${levelNumber}: ${currentLevel.name}`;
+      feedbackColor = COLORS.iceAccent;
+      feedbackAlpha = 0.95;
 
       renderHud();
 
@@ -160,6 +181,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
             for (const bridge of bridges) bridge.nudge(0.2);
           } else if (payload.code === 'KeyP' || payload.code === 'Escape') {
             stateManager.change(GAME_STATES.PAUSED, {
+              level: levelNumber,
               score,
               streak,
               lives,
@@ -177,7 +199,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       if (metronome.update(dt)) {
         pulseFlash = Math.max(pulseFlash, 0.72);
       }
-      environment.update(dt, 18);
+      environment.update(dt, currentLevel.scrollSpeed);
 
       for (const bridge of bridges) {
         bridge.update(dt, metronome.elapsed, metronome.bpm);
@@ -220,11 +242,34 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         feedbackAlpha = 1;
 
         if (lives <= 0) {
-          stateManager.change(GAME_STATES.GAME_OVER, { score, bpm });
+          stateManager.change(GAME_STATES.GAME_OVER, { score, bpm, level: levelNumber });
           return;
         }
 
-        player.reset(startPlatform.x + 80, startPlatform.y - player.height);
+        player.reset(startPlatform.x + 56, startPlatform.y - player.height);
+      }
+
+      // Check summit goal beacon on the final platform
+      const goalX = goalPlatform.x + goalPlatform.width - 42;
+      const goalY = goalPlatform.y - 36;
+      if (Math.hypot(player.x + player.width * 0.5 - goalX, player.y + player.height * 0.5 - goalY) < 42) {
+        score += 300;
+        if (levelNumber < LEVELS.length) {
+          lives = Math.min(METRONOME_DEFAULTS.maxLives, lives + 1);
+          loadLevel(levelNumber + 1);
+          pulseFlash = 1;
+          feedbackText = `LEVEL ${levelNumber}: ${currentLevel.name.toUpperCase()}`;
+          feedbackColor = COLORS.good;
+          feedbackAlpha = 1;
+        } else {
+          stateManager.change(GAME_STATES.GAME_OVER, {
+            score,
+            bpm,
+            level: levelNumber,
+            victory: true,
+          });
+          return;
+        }
       }
 
       pulseFlash = clamp(pulseFlash - dt * 2.4, 0, 1);
@@ -282,6 +327,22 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         bridge.render(ctx);
       }
 
+      // Render summit goal beacon on final platform
+      const goalX = goalPlatform.x + goalPlatform.width - 42;
+      const goalY = goalPlatform.y - 34;
+      const beaconPulse = 0.5 + 0.5 * Math.sin(time * 4.5);
+      drawRing(ctx, goalX, goalY, 18 + beaconPulse * 12, 2.5, COLORS.good, 0.4 + beaconPulse * 0.4);
+      drawCrystalDiamond(ctx, goalX, goalY, 13, COLORS.good, COLORS.iceBright);
+      drawCenteredText(
+        ctx,
+        levelNumber < LEVELS.length ? 'NEXT' : 'SUMMIT',
+        goalX,
+        goalY - 28,
+        '700 10px "Segoe UI", system-ui, sans-serif',
+        COLORS.good,
+        0.92
+      );
+
       // Render player character on ice platforms
       player.render(ctx);
 
@@ -296,12 +357,12 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       );
       drawCenteredText(
         ctx,
-        `${bpm} BPM`,
+        `LEVEL ${levelNumber}/${LEVELS.length} · ${currentLevel.name.toUpperCase()} · ${bpm} BPM`,
         cx,
         VIRTUAL_HEIGHT - 24,
         '600 13px "Segoe UI", system-ui, sans-serif',
         COLORS.iceBright,
-        0.8
+        0.82
       );
 
       canvas.endWorld(ctx);
