@@ -3,6 +3,7 @@ import { Metronome } from '../core/metronome.js';
 import { Player } from '../entities/player.js';
 import { createBridgesFromEnvironment } from '../world/crevasseBridge.js';
 import { LEVELS, getLevel } from '../world/levels.js';
+import { WindSystem } from '../world/windSystem.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
 import {
   drawCenteredText,
@@ -37,6 +38,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let goalPlatform = null;
   let player = new Player(80, 480);
   let draggedBridge = null;
+  const wind = new WindSystem();
 
   function loadLevel(nextLevelNumber, playerX = null, playerY = null) {
     levelNumber = nextLevelNumber;
@@ -53,6 +55,10 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       playerY ?? startPlatform.y - player.height
     );
     draggedBridge = null;
+    wind.reset({
+      strengthMin: 85 + (levelNumber - 1) * 25,
+      strengthMax: 145 + (levelNumber - 1) * 30,
+    });
   }
 
   function onPointerMove(event) {
@@ -200,6 +206,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         pulseFlash = Math.max(pulseFlash, 0.72);
       }
       environment.update(dt, currentLevel.scrollSpeed);
+      wind.update(dt);
 
       for (const bridge of bridges) {
         bridge.update(dt, metronome.elapsed, metronome.bpm);
@@ -212,6 +219,12 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
       const moveAxis = input.getHorizontalAxis();
       const { fellIntoCrevasse, justLanded } = player.update(dt, moveAxis, activePlatforms);
+
+      // Apply horizontal wind gust force (clamped to playable world bounds)
+      const windForce = wind.getForce();
+      if (windForce !== 0) {
+        player.x = clamp(player.x + windForce * dt, 0, VIRTUAL_WIDTH - player.width);
+      }
 
       if (justLanded) {
         pulseFlash = Math.max(pulseFlash, 0.35);
@@ -345,6 +358,9 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
       // Render player character on ice platforms
       player.render(ctx);
+
+      // Render periodic wind gust warnings & streaks
+      wind.render(ctx);
 
       drawCenteredText(
         ctx,
