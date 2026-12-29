@@ -1,13 +1,12 @@
-import { COLORS, GAME_STATES } from '../config.js';
+import { COLORS, GAME_STATES, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
 import {
   drawCenteredText,
   drawCrystalDiamond,
-  drawGlacierBackground,
   drawGlowCircle,
   drawRing,
 } from '../utils/draw.js';
 
-export function createMenuState({ overlay, stateManager, input }) {
+export function createMenuState({ canvas, environment, overlay, stateManager, input }) {
   let time = 0;
   let unsubscribeInput = null;
 
@@ -45,36 +44,34 @@ export function createMenuState({ overlay, stateManager, input }) {
 
     update(dt) {
       time += dt;
+      environment.update(dt, 14);
     },
 
     render(ctx, width, height) {
-      drawGlacierBackground(ctx, width, height, time);
+      environment.renderSkyBackdrop(ctx, width, height);
 
-      const cx = width * 0.5;
-      const cy = height * 0.5;
+      canvas.beginWorld(ctx);
+      environment.renderWorld(ctx);
+
+      const cx = VIRTUAL_WIDTH * 0.5;
+      const cy = VIRTUAL_HEIGHT * 0.44;
       const pulse = 0.5 + 0.5 * Math.sin(time * 3.1);
-      const baseRadius = Math.min(width, height) * 0.16;
+      const baseRadius = 115;
 
       drawRing(ctx, cx, cy, baseRadius + pulse * 18, 2, COLORS.iceAccent, 0.25 + pulse * 0.2);
       drawRing(ctx, cx, cy, baseRadius * 0.72, 1.5, COLORS.iceBright, 0.22);
       drawGlowCircle(ctx, cx, cy, 8 + pulse * 4, COLORS.iceAccent, 0.7);
-      drawCrystalDiamond(
-        ctx,
-        cx,
-        cy - baseRadius * 0.88,
-        10,
-        COLORS.iceBright,
-        COLORS.iceAccent
-      );
+      drawCrystalDiamond(ctx, cx, cy - baseRadius * 0.88, 10, COLORS.iceBright, COLORS.iceAccent);
       drawCenteredText(
         ctx,
-        'PHASE 1 · FOUNDATION READY',
+        'PHASE 2 · ALPINE ENVIRONMENT READY',
         cx,
-        height - 28,
-        '600 12px "Segoe UI", system-ui, sans-serif',
-        COLORS.frostMuted,
-        0.75
+        VIRTUAL_HEIGHT - 28,
+        '600 13px "Segoe UI", system-ui, sans-serif',
+        COLORS.iceBright,
+        0.78
       );
+      canvas.endWorld(ctx);
     },
 
     exit() {

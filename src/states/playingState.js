@@ -1,14 +1,13 @@
-import { COLORS, GAME_STATES, METRONOME_DEFAULTS } from '../config.js';
+import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
 import {
   drawCenteredText,
   drawCrystalDiamond,
-  drawGlacierBackground,
   drawGlowCircle,
   drawRing,
 } from '../utils/draw.js';
 
-export function createPlayingState({ overlay, stateManager, input }) {
+export function createPlayingState({ canvas, environment, overlay, stateManager, input }) {
   let time = 0;
   let score = 0;
   let streak = 0;
@@ -119,6 +118,7 @@ export function createPlayingState({ overlay, stateManager, input }) {
     update(dt) {
       time += dt;
       beatTimer += dt;
+      environment.update(dt, 28);
 
       const currentBeatIndex = Math.floor(time / beatInterval);
       if (currentBeatIndex !== lastBeatIndex) {
@@ -135,14 +135,17 @@ export function createPlayingState({ overlay, stateManager, input }) {
     },
 
     render(ctx, width, height) {
-      drawGlacierBackground(ctx, width, height, time);
+      environment.renderSkyBackdrop(ctx, width, height);
 
-      const cx = width * 0.5;
-      const cy = height * 0.52;
-      const radius = Math.min(width, height) * 0.22;
+      canvas.beginWorld(ctx);
+      environment.renderWorld(ctx);
+
+      const cx = VIRTUAL_WIDTH * 0.5;
+      const cy = VIRTUAL_HEIGHT * 0.42;
+      const radius = 128;
       const phase = beatTimer / beatInterval;
       const ringProgress = 1 - phase;
-      const approachingRadius = radius + ringProgress * radius * 0.85;
+      const approachingRadius = radius + ringProgress * radius * 0.78;
 
       // Target beat ring
       drawRing(ctx, cx, cy, radius, 4, COLORS.iceAccent, 0.55 + pulseFlash * 0.45);
@@ -159,7 +162,7 @@ export function createPlayingState({ overlay, stateManager, input }) {
 
       // Swinging metronome arm
       const swingAngle = Math.sin(time * Math.PI * (bpm / 60)) * 0.62;
-      const armLength = radius * 1.15;
+      const armLength = radius * 1.12;
       const tipX = cx + Math.sin(swingAngle) * armLength;
       const tipY = cy - Math.cos(swingAngle) * armLength;
 
@@ -179,8 +182,8 @@ export function createPlayingState({ overlay, stateManager, input }) {
         ctx,
         feedbackText,
         cx,
-        cy + radius + 54,
-        '700 20px "Segoe UI", system-ui, sans-serif',
+        cy + radius + 48,
+        '700 22px "Segoe UI", system-ui, sans-serif',
         feedbackColor,
         feedbackAlpha
       );
@@ -188,11 +191,13 @@ export function createPlayingState({ overlay, stateManager, input }) {
         ctx,
         `${bpm} BPM`,
         cx,
-        height - 28,
+        VIRTUAL_HEIGHT - 28,
         '600 13px "Segoe UI", system-ui, sans-serif',
-        COLORS.frostMuted,
-        0.8
+        COLORS.iceBright,
+        0.82
       );
+
+      canvas.endWorld(ctx);
     },
 
     exit() {

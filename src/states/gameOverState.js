@@ -1,5 +1,5 @@
-import { COLORS, GAME_STATES, METRONOME_DEFAULTS } from '../config.js';
-import { drawGlacierBackground, drawRing } from '../utils/draw.js';
+import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
+import { drawRing } from '../utils/draw.js';
 
 function loadBestScore() {
   try {
@@ -19,8 +19,7 @@ function saveBestScore(value) {
   }
 }
 
-export function createGameOverState({ overlay, stateManager, input }) {
-  let time = 0;
+export function createGameOverState({ canvas, environment, overlay, stateManager, input }) {
   let unsubscribeInput = null;
 
   function renderOverlay(score, bestScore) {
@@ -55,7 +54,6 @@ export function createGameOverState({ overlay, stateManager, input }) {
 
   return {
     enter(params = {}) {
-      time = 0;
       const score = params.score ?? 0;
       const previousBest = loadBestScore();
       const bestScore = Math.max(previousBest, score);
@@ -72,12 +70,15 @@ export function createGameOverState({ overlay, stateManager, input }) {
     },
 
     update(dt) {
-      time += dt;
+      environment.update(dt, 6);
     },
 
     render(ctx, width, height) {
-      drawGlacierBackground(ctx, width, height, time);
-      drawRing(ctx, width * 0.5, height * 0.5, Math.min(width, height) * 0.2, 2, COLORS.danger, 0.2);
+      environment.renderSkyBackdrop(ctx, width, height);
+      canvas.beginWorld(ctx);
+      environment.renderWorld(ctx);
+      drawRing(ctx, VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.42, 120, 2, COLORS.danger, 0.22);
+      canvas.endWorld(ctx);
     },
 
     exit() {

@@ -1,8 +1,7 @@
-import { COLORS, GAME_STATES } from '../config.js';
-import { drawGlacierBackground, drawRing } from '../utils/draw.js';
+import { COLORS, GAME_STATES, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
+import { drawRing } from '../utils/draw.js';
 
-export function createPausedState({ overlay, stateManager, input }) {
-  let time = 0;
+export function createPausedState({ canvas, environment, overlay, stateManager, input }) {
   let savedParams = {};
   let unsubscribeInput = null;
 
@@ -31,7 +30,6 @@ export function createPausedState({ overlay, stateManager, input }) {
   return {
     enter(params = {}) {
       savedParams = params;
-      time = 0;
       renderOverlay();
       unsubscribeInput = input.subscribe((payload) => {
         if (payload.type === 'key' && (payload.code === 'KeyP' || payload.code === 'Escape')) {
@@ -40,13 +38,16 @@ export function createPausedState({ overlay, stateManager, input }) {
       });
     },
 
-    update(dt) {
-      time += dt;
+    update() {
+      // Keep world frozen while paused.
     },
 
     render(ctx, width, height) {
-      drawGlacierBackground(ctx, width, height, time);
-      drawRing(ctx, width * 0.5, height * 0.5, Math.min(width, height) * 0.22, 3, COLORS.iceAccent, 0.18);
+      environment.renderSkyBackdrop(ctx, width, height);
+      canvas.beginWorld(ctx);
+      environment.renderWorld(ctx);
+      drawRing(ctx, VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.42, 128, 3, COLORS.iceAccent, 0.18);
+      canvas.endWorld(ctx);
     },
 
     exit() {

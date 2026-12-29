@@ -2,6 +2,7 @@ import { GAME_STATES, MAX_DELTA_TIME } from './config.js';
 import { CanvasManager } from './core/canvas.js';
 import { InputManager } from './core/input.js';
 import { StateManager } from './core/stateManager.js';
+import { AlpineEnvironment } from './world/alpineEnvironment.js';
 import { createMenuState } from './states/menuState.js';
 import { createPlayingState } from './states/playingState.js';
 import { createPausedState } from './states/pausedState.js';
@@ -17,9 +18,11 @@ function bootstrap() {
 
   const canvas = new CanvasManager(canvasEl);
   const input = new InputManager(canvasEl);
+  const environment = new AlpineEnvironment();
   const stateManager = new StateManager({
     canvas,
     input,
+    environment,
     overlay: overlayEl,
     stateManager: null,
   });
