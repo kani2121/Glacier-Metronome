@@ -32,6 +32,19 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   const bridges = createBridgesFromEnvironment(environment);
   const startPlatform = platforms[0];
   const player = new Player(startPlatform.x + 80, startPlatform.y - 46);
+  let draggedBridge = null;
+
+  function onPointerMove(event) {
+    if (!draggedBridge) return;
+    const world = canvas.screenToWorld(event.clientX, event.clientY);
+    draggedBridge.setWeightFromWorldX(world.x);
+  }
+
+  function onPointerUp() {
+    if (!draggedBridge) return;
+    draggedBridge.isDragging = false;
+    draggedBridge = null;
+  }
 
   function renderHud() {
     overlay.innerHTML = `
@@ -121,8 +134,19 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
       renderHud();
 
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+
       unsubscribeInput = input.subscribe((payload) => {
         if (payload.type === 'pointer') {
+          const world = canvas.screenToWorld(payload.x, payload.y);
+          const hitBridge = bridges.find((b) => b.hitTestWeight(world.x, world.y));
+          if (hitBridge) {
+            draggedBridge = hitBridge;
+            hitBridge.isDragging = true;
+            hitBridge.setWeightFromWorldX(world.x);
+            return;
+          }
           triggerJumpAndBeat();
           return;
         }
@@ -134,6 +158,10 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
             payload.code === 'KeyW'
           ) {
             triggerJumpAndBeat();
+          } else if (payload.code === 'KeyQ') {
+            for (const bridge of bridges) bridge.nudge(-0.2);
+          } else if (payload.code === 'KeyE') {
+            for (const bridge of bridges) bridge.nudge(0.2);
           } else if (payload.code === 'KeyP' || payload.code === 'Escape') {
             stateManager.change(GAME_STATES.PAUSED, {
               score,
@@ -154,7 +182,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       environment.update(dt, 18);
 
       for (const bridge of bridges) {
-        bridge.update(time, bpm);
+        bridge.update(dt, time, bpm);
       }
 
       const activePlatforms = [
@@ -273,6 +301,9 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
     exit() {
       if (unsubscribeInput) unsubscribeInput();
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      draggedBridge = null;
       overlay.innerHTML = '';
     },
   };
