@@ -1,4 +1,5 @@
 import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
+import { Player } from '../entities/player.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
 import {
   drawCenteredText,
@@ -17,13 +18,18 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let beatTimer = 0;
   let lastBeatIndex = -1;
   let pulseFlash = 0;
-  let feedbackText = 'Tap / Space on the beat';
+  let feedbackText = 'Space / Click to jump · A/D or Arrows to move';
   let feedbackColor = COLORS.frostMuted;
   let feedbackAlpha = 0.85;
   let unsubscribeInput = null;
   let hudScoreEl = null;
   let hudStreakEl = null;
   let hudLivesEl = null;
+  let hudStateEl = null;
+
+  const platforms = environment.getPlatforms();
+  const startPlatform = platforms[0];
+  const player = new Player(startPlatform.x + 80, startPlatform.y - 46);
 
   function renderHud() {
     overlay.innerHTML = `
@@ -32,6 +38,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
           <div class="hud-pill">Score: <span id="hud-score">${score}</span></div>
           <div class="hud-pill">Streak: <span id="hud-streak">${streak}</span></div>
           <div class="hud-pill">Lives: <span id="hud-lives">${lives}</span></div>
+          <div class="hud-pill">State: <span id="hud-player-state">${player.state}</span></div>
         </div>
         <div class="hud-group">
           <button type="button" class="hud-btn" data-action="pause">Pause (P)</button>
@@ -42,11 +49,19 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     hudScoreEl = overlay.querySelector('#hud-score');
     hudStreakEl = overlay.querySelector('#hud-streak');
     hudLivesEl = overlay.querySelector('#hud-lives');
+    hudStateEl = overlay.querySelector('#hud-player-state');
 
     const pauseBtn = overlay.querySelector('[data-action="pause"]');
     if (pauseBtn) {
       pauseBtn.addEventListener('click', () => {
-        stateManager.change(GAME_STATES.PAUSED, { score, streak, lives, bpm });
+        stateManager.change(GAME_STATES.PAUSED, {
+          score,
+          streak,
+          lives,
+          bpm,
+          playerX: player.x,
+          playerY: player.y,
+        });
       });
     }
   }
@@ -55,30 +70,29 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     if (hudScoreEl) hudScoreEl.textContent = String(score);
     if (hudStreakEl) hudStreakEl.textContent = String(streak);
     if (hudLivesEl) hudLivesEl.textContent = String(lives);
+    if (hudStateEl) hudStateEl.textContent = player.state;
   }
 
-  function triggerTap() {
+  function triggerJumpAndBeat() {
+    const didJump = player.jump();
+    if (!didJump) return;
+
     const phase = beatTimer / beatInterval;
     const distanceToBeat = Math.min(phase, 1 - phase);
 
-    if (distanceToBeat <= 0.22) {
+    if (distanceToBeat <= 0.24) {
       streak += 1;
       const points = distanceToBeat <= 0.1 ? 100 : 50;
       score += points;
       pulseFlash = 1;
-      feedbackText = distanceToBeat <= 0.1 ? 'PERFECT' : 'GOOD';
+      feedbackText = distanceToBeat <= 0.1 ? 'PERFECT JUMP' : 'GOOD JUMP';
       feedbackColor = COLORS.good;
       feedbackAlpha = 1;
     } else {
       streak = 0;
-      lives = Math.max(0, lives - 1);
-      feedbackText = 'OFF BEAT';
-      feedbackColor = COLORS.danger;
-      feedbackAlpha = 1;
-      if (lives <= 0) {
-        stateManager.change(GAME_STATES.GAME_OVER, { score, bpm });
-        return;
-      }
+      feedbackText = 'OFF-BEAT JUMP';
+      feedbackColor = COLORS.iceAccent;
+      feedbackAlpha = 0.9;
     }
 
     syncHud();
@@ -94,22 +108,39 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       beatTimer = 0;
       lastBeatIndex = -1;
       pulseFlash = 0;
-      feedbackText = 'Tap / Space on the beat';
+      feedbackText = 'Space / Click to jump · A/D or Arrows to move';
       feedbackColor = COLORS.frostMuted;
       feedbackAlpha = 0.85;
+
+      player.reset(
+        params.playerX ?? startPlatform.x + 80,
+        params.playerY ?? startPlatform.y - player.height
+      );
 
       renderHud();
 
       unsubscribeInput = input.subscribe((payload) => {
         if (payload.type === 'pointer') {
-          triggerTap();
+          triggerJumpAndBeat();
           return;
         }
         if (payload.type === 'key') {
-          if (payload.code === 'Space' || payload.code === 'Enter') {
-            triggerTap();
+          if (
+            payload.code === 'Space' ||
+            payload.code === 'Enter' ||
+            payload.code === 'ArrowUp' ||
+            payload.code === 'KeyW'
+          ) {
+            triggerJumpAndBeat();
           } else if (payload.code === 'KeyP' || payload.code === 'Escape') {
-            stateManager.change(GAME_STATES.PAUSED, { score, streak, lives, bpm });
+            stateManager.change(GAME_STATES.PAUSED, {
+              score,
+              streak,
+              lives,
+              bpm,
+              playerX: player.x,
+              playerY: player.y,
+            });
           }
         }
       });
@@ -118,7 +149,29 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     update(dt) {
       time += dt;
       beatTimer += dt;
-      environment.update(dt, 28);
+      environment.update(dt, 18);
+
+      const moveAxis = input.getHorizontalAxis();
+      const { fellIntoCrevasse, justLanded } = player.update(dt, moveAxis, platforms);
+
+      if (justLanded) {
+        pulseFlash = Math.max(pulseFlash, 0.35);
+      }
+
+      if (fellIntoCrevasse) {
+        streak = 0;
+        lives = Math.max(0, lives - 1);
+        feedbackText = 'FELL IN CREVASSE';
+        feedbackColor = COLORS.danger;
+        feedbackAlpha = 1;
+
+        if (lives <= 0) {
+          stateManager.change(GAME_STATES.GAME_OVER, { score, bpm });
+          return;
+        }
+
+        player.reset(startPlatform.x + 80, startPlatform.y - player.height);
+      }
 
       const currentBeatIndex = Math.floor(time / beatInterval);
       if (currentBeatIndex !== lastBeatIndex) {
@@ -132,6 +185,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
       pulseFlash = clamp(pulseFlash - dt * 2.4, 0, 1);
       feedbackAlpha = clamp(feedbackAlpha - dt * 0.45, 0.35, 1);
+      syncHud();
     },
 
     render(ctx, width, height) {
@@ -140,50 +194,51 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       canvas.beginWorld(ctx);
       environment.renderWorld(ctx);
 
+      // Background metronome guide ring
       const cx = VIRTUAL_WIDTH * 0.5;
-      const cy = VIRTUAL_HEIGHT * 0.42;
-      const radius = 128;
+      const cy = VIRTUAL_HEIGHT * 0.34;
+      const radius = 104;
       const phase = beatTimer / beatInterval;
       const ringProgress = 1 - phase;
-      const approachingRadius = radius + ringProgress * radius * 0.78;
+      const approachingRadius = radius + ringProgress * radius * 0.72;
 
-      // Target beat ring
-      drawRing(ctx, cx, cy, radius, 4, COLORS.iceAccent, 0.55 + pulseFlash * 0.45);
-      // Approaching pulse ring
+      drawRing(ctx, cx, cy, radius, 3.5, COLORS.iceAccent, 0.38 + pulseFlash * 0.4);
       drawRing(
         ctx,
         cx,
         cy,
         approachingRadius,
-        2.5,
+        2,
         COLORS.iceBright,
-        easeOutCubic(phase) * 0.8
+        easeOutCubic(phase) * 0.65
       );
 
-      // Swinging metronome arm
-      const swingAngle = Math.sin(time * Math.PI * (bpm / 60)) * 0.62;
-      const armLength = radius * 1.12;
+      const swingAngle = Math.sin(time * Math.PI * (bpm / 60)) * 0.58;
+      const armLength = radius * 1.1;
       const tipX = cx + Math.sin(swingAngle) * armLength;
       const tipY = cy - Math.cos(swingAngle) * armLength;
 
       ctx.save();
-      ctx.strokeStyle = COLORS.iceBright;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(224, 247, 255, 0.75)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(tipX, tipY);
       ctx.stroke();
       ctx.restore();
 
-      drawCrystalDiamond(ctx, tipX, tipY, 12, COLORS.iceAccent, COLORS.iceBright);
-      drawGlowCircle(ctx, cx, cy, 10 + pulseFlash * 8, COLORS.iceGlow, 0.9);
+      drawCrystalDiamond(ctx, tipX, tipY, 10, COLORS.iceAccent, COLORS.iceBright);
+      drawGlowCircle(ctx, cx, cy, 8 + pulseFlash * 6, COLORS.iceGlow, 0.85);
+
+      // Render player character on ice platforms
+      player.render(ctx);
 
       drawCenteredText(
         ctx,
         feedbackText,
         cx,
-        cy + radius + 48,
-        '700 22px "Segoe UI", system-ui, sans-serif',
+        cy + radius + 34,
+        '700 19px "Segoe UI", system-ui, sans-serif',
         feedbackColor,
         feedbackAlpha
       );
@@ -191,10 +246,10 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         ctx,
         `${bpm} BPM`,
         cx,
-        VIRTUAL_HEIGHT - 28,
+        VIRTUAL_HEIGHT - 24,
         '600 13px "Segoe UI", system-ui, sans-serif',
         COLORS.iceBright,
-        0.82
+        0.8
       );
 
       canvas.endWorld(ctx);
