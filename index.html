@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="Glacier Metronome — a responsive HTML5 Canvas rhythm game built with vanilla JavaScript." />
+  <title>Glacier Metronome</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <canvas id="game-canvas" aria-label="Glacier Metronome game canvas"></canvas>
+
+    <div id="ui-overlay" class="ui-overlay" aria-live="polite"></div>
+
+    <noscript>
+      <div class="noscript-banner">
+        Glacier Metronome requires JavaScript to run.
+      </div>
+    </noscript>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
