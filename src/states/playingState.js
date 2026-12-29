@@ -1,5 +1,6 @@
 import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
 import { Player } from '../entities/player.js';
+import { createBridgesFromEnvironment } from '../world/crevasseBridge.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
 import {
   drawCenteredText,
@@ -28,6 +29,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let hudStateEl = null;
 
   const platforms = environment.getPlatforms();
+  const bridges = createBridgesFromEnvironment(environment);
   const startPlatform = platforms[0];
   const player = new Player(startPlatform.x + 80, startPlatform.y - 46);
 
@@ -151,8 +153,17 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       beatTimer += dt;
       environment.update(dt, 18);
 
+      for (const bridge of bridges) {
+        bridge.update(time, bpm);
+      }
+
+      const activePlatforms = [
+        ...platforms,
+        ...bridges.filter((b) => b.aligned).map((b) => b.getPlatformRect()),
+      ];
+
       const moveAxis = input.getHorizontalAxis();
-      const { fellIntoCrevasse, justLanded } = player.update(dt, moveAxis, platforms);
+      const { fellIntoCrevasse, justLanded } = player.update(dt, moveAxis, activePlatforms);
 
       if (justLanded) {
         pulseFlash = Math.max(pulseFlash, 0.35);
@@ -229,6 +240,11 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
       drawCrystalDiamond(ctx, tipX, tipY, 10, COLORS.iceAccent, COLORS.iceBright);
       drawGlowCircle(ctx, cx, cy, 8 + pulseFlash * 6, COLORS.iceGlow, 0.85);
+
+      // Render crevasse bridges with sliding pendulum weights
+      for (const bridge of bridges) {
+        bridge.render(ctx);
+      }
 
       // Render player character on ice platforms
       player.render(ctx);
