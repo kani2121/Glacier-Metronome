@@ -1,4 +1,5 @@
 import { COLORS, GAME_STATES, METRONOME_DEFAULTS, VIRTUAL_HEIGHT, VIRTUAL_WIDTH } from '../config.js';
+import { Metronome } from '../core/metronome.js';
 import { Player } from '../entities/player.js';
 import { createBridgesFromEnvironment } from '../world/crevasseBridge.js';
 import { clamp, easeOutCubic } from '../utils/math.js';
@@ -15,9 +16,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
   let streak = 0;
   let lives = METRONOME_DEFAULTS.maxLives;
   let bpm = METRONOME_DEFAULTS.bpm;
-  let beatInterval = 60 / bpm;
-  let beatTimer = 0;
-  let lastBeatIndex = -1;
+  const metronome = new Metronome(bpm);
   let pulseFlash = 0;
   let feedbackText = 'Space / Click to jump · A/D or Arrows to move';
   let feedbackColor = COLORS.frostMuted;
@@ -92,15 +91,14 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
     const didJump = player.jump();
     if (!didJump) return;
 
-    const phase = beatTimer / beatInterval;
-    const distanceToBeat = Math.min(phase, 1 - phase);
+    const grade = metronome.getTimingGrade();
 
-    if (distanceToBeat <= 0.24) {
+    if (grade === 'perfect' || grade === 'good') {
       streak += 1;
-      const points = distanceToBeat <= 0.1 ? 100 : 50;
+      const points = grade === 'perfect' ? 100 : 50;
       score += points;
       pulseFlash = 1;
-      feedbackText = distanceToBeat <= 0.1 ? 'PERFECT JUMP' : 'GOOD JUMP';
+      feedbackText = grade === 'perfect' ? 'PERFECT JUMP' : 'GOOD JUMP';
       feedbackColor = COLORS.good;
       feedbackAlpha = 1;
     } else {
@@ -119,9 +117,7 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       streak = params.streak ?? 0;
       lives = params.lives ?? METRONOME_DEFAULTS.maxLives;
       bpm = params.bpm ?? METRONOME_DEFAULTS.bpm;
-      beatInterval = 60 / bpm;
-      beatTimer = 0;
-      lastBeatIndex = -1;
+      metronome.reset(bpm);
       pulseFlash = 0;
       feedbackText = 'Space / Click to jump · A/D or Arrows to move';
       feedbackColor = COLORS.frostMuted;
@@ -178,11 +174,13 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
 
     update(dt) {
       time += dt;
-      beatTimer += dt;
+      if (metronome.update(dt)) {
+        pulseFlash = Math.max(pulseFlash, 0.72);
+      }
       environment.update(dt, 18);
 
       for (const bridge of bridges) {
-        bridge.update(dt, time, bpm);
+        bridge.update(dt, metronome.elapsed, metronome.bpm);
       }
 
       const activePlatforms = [
@@ -212,16 +210,6 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
         player.reset(startPlatform.x + 80, startPlatform.y - player.height);
       }
 
-      const currentBeatIndex = Math.floor(time / beatInterval);
-      if (currentBeatIndex !== lastBeatIndex) {
-        lastBeatIndex = currentBeatIndex;
-        pulseFlash = Math.max(pulseFlash, 0.55);
-      }
-
-      if (beatTimer >= beatInterval) {
-        beatTimer -= beatInterval;
-      }
-
       pulseFlash = clamp(pulseFlash - dt * 2.4, 0, 1);
       feedbackAlpha = clamp(feedbackAlpha - dt * 0.45, 0.35, 1);
       syncHud();
@@ -231,13 +219,16 @@ export function createPlayingState({ canvas, environment, overlay, stateManager,
       environment.renderSkyBackdrop(ctx, width, height);
 
       canvas.beginWorld(ctx);
-      environment.renderWorld(ctx);
+      environment.renderWorld(ctx, {
+        beatIndex: metronome.beatIndex,
+        pulse: pulseFlash,
+      });
 
       // Background metronome guide ring
       const cx = VIRTUAL_WIDTH * 0.5;
       const cy = VIRTUAL_HEIGHT * 0.34;
       const radius = 104;
-      const phase = beatTimer / beatInterval;
+      const phase = metronome.getPhase();
       const ringProgress = 1 - phase;
       const approachingRadius = radius + ringProgress * radius * 0.72;
 

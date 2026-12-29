@@ -119,12 +119,12 @@ export class AlpineEnvironment {
     ctx.fillRect(0, 0, width, height);
   }
 
-  renderWorld(ctx) {
+  renderWorld(ctx, beatState = null) {
     this.renderStars(ctx);
     this.renderMountainLayer(ctx, FAR_MOUNTAINS, 540, '#102d4d', '#1c466f', 0.12, '#cceeff');
     this.renderMountainLayer(ctx, MID_MOUNTAINS, 585, '#163a5f', '#275982', 0.25, '#e6f7ff');
     this.renderCrevasseMist(ctx);
-    this.renderIcePlatforms(ctx);
+    this.renderIcePlatforms(ctx, beatState);
     this.renderSnowfall(ctx);
   }
 
@@ -211,9 +211,15 @@ export class AlpineEnvironment {
     }
   }
 
-  renderIcePlatforms(ctx) {
-    for (const platform of this.platforms) {
+  renderIcePlatforms(ctx, beatState = null) {
+    const activeBeatIndex = beatState ? beatState.beatIndex % this.platforms.length : -1;
+    const beatPulse = beatState ? beatState.pulse : 0;
+
+    for (let idx = 0; idx < this.platforms.length; idx += 1) {
+      const platform = this.platforms[idx];
       const { x, y, width, height } = platform;
+      const isCadenceActive = idx === activeBeatIndex;
+      const cadenceGlow = isCadenceActive ? beatPulse : 0;
 
       // Main ice body
       const bodyGrad = ctx.createLinearGradient(0, y, 0, y + height);
@@ -253,10 +259,22 @@ export class AlpineEnvironment {
 
       // Top snow cap & overhang lip
       if (platform.hasSnowCap) {
-        ctx.fillStyle = '#e8f9ff';
+        ctx.fillStyle = isCadenceActive ? '#f4fcff' : '#e8f9ff';
         ctx.beginPath();
         ctx.roundRect(x - 2, y - 6, width + 4, 18, 6);
         ctx.fill();
+
+        // Cadence beat shimmer along active platform edge
+        if (cadenceGlow > 0.05) {
+          ctx.save();
+          ctx.strokeStyle = COLORS.iceAccent;
+          ctx.globalAlpha = cadenceGlow * 0.85;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(x - 2, y - 6, width + 4, 18, 6);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // Subtle shadow beneath snow cap
         ctx.fillStyle = 'rgba(14, 72, 110, 0.35)';
